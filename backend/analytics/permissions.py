@@ -124,6 +124,42 @@ ROLE_PERMISSIONS = {
 }
 
 
+def get_all_roles():
+    """Returns built-in ROLE_PERMISSIONS merged with any CustomRole rows in SQLite."""
+    merged = {k: dict(v) for k, v in ROLE_PERMISSIONS.items()}
+    try:
+        from .models import CustomRole
+
+        for cr in CustomRole.objects.all().order_by("created_at"):
+            perms = {
+                "role_display": cr.label,
+                "can_view_executive": False,
+                "can_view_sales": False,
+                "can_view_customers": False,
+                "can_view_revenue_loss": False,
+                "can_view_cost": False,
+                "can_view_forecasting": True,
+                "can_view_rbac": False,
+                "can_manage_users": False,
+                "can_view_audit": False,
+                "can_edit_settings": False,
+                "can_view_profile": True,
+                "can_export": True,
+                "can_edit_reports": False,
+                "can_delete_reports": False,
+            }
+            perms.update(cr.permissions or {})
+            perms["role_display"] = cr.label
+            merged[cr.key] = perms
+    except Exception:
+        pass
+    return merged
+
+
+def get_valid_roles():
+    return list(get_all_roles().keys())
+
+
 VALID_ROLES = list(ROLE_PERMISSIONS.keys())
 
 
@@ -141,7 +177,8 @@ def require_permission(perm_key):
             if not request.user.is_authenticated:
                 return JsonResponse({"error": "Authentication required"}, status=401)
             role = get_user_role(request.user)
-            if not ROLE_PERMISSIONS.get(role, {}).get(perm_key, False):
+            all_roles = get_all_roles()
+            if not all_roles.get(role, {}).get(perm_key, False):
                 from .models import AuditLog  # local import avoids an app-loading cycle
 
                 AuditLog.objects.create(

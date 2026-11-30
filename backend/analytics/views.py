@@ -12,8 +12,8 @@ from django.db.models.functions import TruncDate
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from .models import AuditLog, SavedReportConfig, SystemSettings
-from .permissions import ROLE_PERMISSIONS, VALID_ROLES, get_user_role, require_permission
+from .models import AuditLog, CustomRole, SavedReportConfig, SystemSettings
+from .permissions import ROLE_PERMISSIONS, VALID_ROLES, get_all_roles, get_user_role, get_valid_roles, require_permission
 from . import services
 
 
@@ -146,7 +146,7 @@ def login_view(request):
         )
     login(request, user)
     role = get_user_role(user)
-    perms = ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS["SALES_ANALYST"])
+    perms = get_all_roles().get(role, ROLE_PERMISSIONS["SALES_ANALYST"])
     _log_audit(user, "LOGIN", "Authentication", f"User signed in as {role}", request=request)
     return JsonResponse(
         {
@@ -514,6 +514,7 @@ def forecasting_api(request):
 # ==============================================================================
 def _serialize_user(u):
     role = get_user_role(u)
+    all_roles = get_all_roles()
     return {
         "id": u.id,
         "username": u.username,
@@ -522,7 +523,7 @@ def _serialize_user(u):
         "full_name": u.get_full_name(),
         "email": u.email,
         "role": role,
-        "role_display": ROLE_PERMISSIONS.get(role, {}).get("role_display", role),
+        "role_display": all_roles.get(role, {}).get("role_display", role),
         "is_active": u.is_active,
         "last_login": u.last_login.strftime("%Y-%m-%d %H:%M") if u.last_login else None,
         "date_joined": u.date_joined.strftime("%Y-%m-%d"),
@@ -548,6 +549,7 @@ def _password_errors(password, user=None):
 
 @require_permission("can_view_rbac")
 def rbac_api(request):
+    all_roles = get_all_roles()
     users_list = [_serialize_user(u) for u in User.objects.all().order_by("id")]
     role_counts = {}
     for u in users_list:
@@ -555,10 +557,10 @@ def rbac_api(request):
     return JsonResponse(
         {
             "users": users_list,
-            "rbac_matrix": ROLE_PERMISSIONS,
+            "rbac_matrix": all_roles,
             "roles": [
                 {"key": k, "label": v["role_display"], "user_count": role_counts.get(k, 0)}
-                for k, v in ROLE_PERMISSIONS.items()
+                for k, v in all_roles.items()
             ],
             "summary": {
                 "total": len(users_list),
@@ -569,6 +571,74 @@ def rbac_api(request):
         }
     )
 
+
+@csrf_exempt
+@require_permission("can_manage_users")
+def role_create_api(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    body = _json_body(request)
+    label = str(body.get("label", "")).strip()
+    raw_key = str(body.get("key", "")).strip().upper().replace(" ", "_")
+    raw_key = "".join(c for c in raw_key if c.isalnum() or c == "_")
+
+    if not label or len(label) > 100:
+        return JsonResponse({"error": "Role display name is required (max 100 characters)."}, status=400)
+    if not raw_key or len(raw_key) > 50:
+        return JsonResponse({"error": "Role key is required (letters, numbers, underscores)."}, status=400)
+    if raw_key in get_all_roles():
+        return JsonResponse({"error": f"Role '{raw_key}' already exists."}, status=400)
+
+    allowed_perm_keys = [
+        "can_view_executive", "can_view_sales", "can_view_customers",
+        "can_view_revenue_loss", "can_view_cost", "can_view_forecasting",
+        "can_view_rbac", "can_manage_users", "can_view_audit",
+        "can_edit_settings", "can_export", "can_edit_reports", "can_delete_reports",
+    ]
+    raw_perms = body.get("permissions") or {}
+    clean_perms = {k: bool(raw_perms.get(k, False)) for k in allowed_perm_keys}
+    clean_perms["can_view_profile"] = True
+
+    with transaction.atomic():
+        Group.objects.get_or_create(name=raw_key)
+        CustomRole.objects.create(
+            key=raw_key,
+            label=label,
+            permissions=clean_perms,
+            created_by=request.user,
+        )
+
+    _log_audit(request.user, "ROLE_CREATED", "User Management",
+                f"Created custom role '{label}' ({raw_key})", request=request)
+    return JsonResponse({"success": True, "role": {"key": raw_key, "label": label}})
+
+@csrf_exempt
+@require_permission("can_manage_users")
+def role_delete_api(request, role_key):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    role_key = str(role_key).strip().upper()
+    role_obj = CustomRole.objects.filter(key=role_key).first()
+
+    # 1. Block built-in system roles (not stored in CustomRole)
+    if not role_obj:
+        if role_key in get_all_roles():
+            return JsonResponse({"error": "Built-in system roles cannot be deleted."}, status=400)
+        return JsonResponse({"error": "Role not found."}, status=404)
+
+    # 2. Block deletion if any users are still assigned to this role
+    if User.objects.filter(groups__name=role_key).exists():
+        return JsonResponse({"error": "Reassign users off this role before deleting it."}, status=400)
+
+    label = role_obj.label
+    with transaction.atomic():
+        Group.objects.filter(name=role_key).delete()
+        role_obj.delete()
+
+    _log_audit(request.user, "ROLE_DELETED", "User Management",
+                f"Deleted custom role '{label}' ({role_key})", request=request)
+    return JsonResponse({"success": True})
 
 @csrf_exempt
 @require_permission("can_manage_users")
@@ -584,7 +654,7 @@ def user_create_api(request):
         return JsonResponse({"error": "Username is required (max 150 characters)."}, status=400)
     if User.objects.filter(username__iexact=username).exists():
         return JsonResponse({"error": f"Username '{username}' is already taken."}, status=400)
-    if role not in VALID_ROLES:
+    if role not in get_valid_roles():
         return JsonResponse({"error": "Please choose a valid role."}, status=400)
     candidate = User(username=username, email=str(body.get("email", "")).strip())
     pw_err = _password_errors(password, candidate)
@@ -603,7 +673,7 @@ def user_create_api(request):
         _assign_role(u, role)
 
     _log_audit(request.user, "USER_CREATED", "User Management",
-               f"Created user '{u.username}' with role {role}", request=request)
+                f"Created user '{u.username}' with role {role}", request=request)
     return JsonResponse({"success": True, "user": _serialize_user(u)})
 
 
@@ -620,7 +690,7 @@ def user_update_api(request, user_id):
     old_role = get_user_role(u)
 
     new_role = str(body.get("role", old_role)).strip().upper()
-    if new_role not in VALID_ROLES:
+    if new_role not in get_valid_roles():
         return JsonResponse({"error": "Please choose a valid role."}, status=400)
     new_active = bool(body.get("is_active", u.is_active))
 
@@ -654,7 +724,7 @@ def user_update_api(request, user_id):
     if changes:
         action = "USER_ROLE_CHANGED" if new_role != old_role else "USER_UPDATED"
         _log_audit(request.user, action, "User Management",
-                   f"Updated '{u.username}': {', '.join(changes)}", request=request)
+                    f"Updated '{u.username}': {', '.join(changes)}", request=request)
     return JsonResponse({"success": True, "user": _serialize_user(u)})
 
 
@@ -673,7 +743,7 @@ def user_reset_password_api(request, user_id):
     u.set_password(password)
     u.save()
     _log_audit(request.user, "USER_PASSWORD_RESET", "User Management",
-               f"Reset password for '{u.username}'", request=request)
+                f"Reset password for '{u.username}'", request=request)
     return JsonResponse({"success": True})
 
 
@@ -692,7 +762,7 @@ def user_delete_api(request, user_id):
     uname = u.username
     u.delete()
     _log_audit(request.user, "USER_DELETED", "User Management",
-               f"Deleted user '{uname}'", request=request)
+                f"Deleted user '{uname}'", request=request)
     return JsonResponse({"success": True})
 
 
@@ -803,9 +873,9 @@ def audit_export_api(request):
     for e in qs:
         r = _serialize_log(e)
         writer.writerow([r["timestamp"], r["username"], r["role"], r["action"], r["module"],
-                         r["status"], r["ip_address"] or "", r["details"]])
+                            r["status"], r["ip_address"] or "", r["details"]])
     _log_audit(request.user, "EXPORT_AUDIT_LOG", "Audit Logs",
-               f"Exported {qs.count()} audit entries as CSV", request=request)
+                f"Exported {qs.count()} audit entries as CSV", request=request)
     return response
 
 

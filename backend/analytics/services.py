@@ -877,6 +877,7 @@ def get_sales_comparison(
     where_sql, params = _build_where_clause(effective_year, category_id, staff_ids)
     lfl_where, lfl_params = _build_where_clause(None, category_id, staff_ids)
     period_sql, period_group = _period_select(granularity)
+    dim_group = f", {dim['expr']}" if dim_key != "total" else ""
 
     with connections["adventureworks"].cursor() as cursor:
         cursor.execute(
@@ -894,7 +895,7 @@ def get_sales_comparison(
             LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID
             {dim['joins']}
             WHERE {where_sql}
-            GROUP BY {period_group}, {dim['expr']};
+            GROUP BY {period_group}{dim_group};
             """,
             params,
         )

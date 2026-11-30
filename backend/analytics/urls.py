@@ -22,6 +22,7 @@ urlpatterns = [
     path("reports/forecasting/", views.forecasting_api, name="forecasting_report_api"),
     path("forecasting/", views.forecasting_api, name="forecasting_api"),
     path("rbac/", views.rbac_api, name="rbac_api"),
+    path("rbac/roles/", views.role_create_api, name="role_create_api"),
     path("rbac/users/", views.user_create_api, name="user_create_api"),
     path("rbac/users/<int:user_id>/", views.user_update_api, name="user_update_api"),
     path("rbac/users/<int:user_id>/reset-password/", views.user_reset_password_api, name="user_reset_password_api"),
@@ -33,4 +34,6 @@ urlpatterns = [
     path("configs/", views.configs_list_api, name="configs_list_api"),
     path("configs/create/", views.configs_create_api, name="configs_create_api"),
     path("configs/<int:report_id>/delete/", views.configs_delete_api, name="configs_delete_api"),
+    path("rbac/roles/", views.role_create_api, name="role_create_api"),
+    path("rbac/roles/<str:role_key>/delete/", views.role_delete_api, name="role_delete_api"),
 ]

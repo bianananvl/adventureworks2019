@@ -164,3 +164,22 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"[{self.timestamp:%Y-%m-%d %H:%M}] {self.username}: {self.action}"
+    
+class CustomRole(models.Model):
+    """
+    Admin-created custom RBAC roles persisted in SQLite and merged into ROLE_PERMISSIONS.
+    """
+
+    key = models.CharField(max_length=50, unique=True)
+    label = models.CharField(max_length=100)
+    permissions = models.JSONField(default=dict)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.label} ({self.key})"

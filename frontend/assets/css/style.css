@@ -16,21 +16,6 @@
    --text-main: var(--charcoal-blue);
    --text-muted: #64748b;
    --border-color: #e2e8f0;
-
-   /* Dynamic Chart Tokens (Follows Light/Dark Mode & Accent Color) */
-   --chart-primary: var(--primary-accent);
-   --chart-secondary: var(--secondary-accent);
-   --chart-tertiary: var(--french-blue);
-   --chart-quaternary: var(--icy-blue);
-   --chart-text: #475569;
-   --chart-grid: rgba(100, 116, 139, 0.14);
-}
-
-body.dark-mode {
-   --chart-text: var(--icy-blue);
-   --chart-grid: rgba(174, 213, 245, 0.12);
-   --chart-tertiary: var(--icy-blue);
-   --chart-quaternary: var(--french-blue);
 }
 
 body {
@@ -40,16 +25,12 @@ body {
    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Functional Accent Helpers (For section headers, badges & profile avatar) */
+/* Functional Accent Helpers */
 .text-accent,
-.text-teal {
-   color: var(--primary-accent) !important;
-}
+.text-teal { color: var(--primary-accent) !important; }
 
 .bg-accent,
-.bg-teal {
-   background-color: var(--primary-accent) !important;
-}
+.bg-teal { background-color: var(--primary-accent) !important; }
 
 /* Interactive KPI & Territory Cards */
 .kpi-card,
@@ -112,7 +93,6 @@ body.dark-mode .btn-close {
    filter: invert(1) grayscale(100%) brightness(200%);
 }
 
-/* Grouped List Rows (Profile & Settings Pages) */
 body.dark-mode .list-group-item {
    background-color: #252a38 !important;
    color: #f1f5f9 !important;
@@ -148,14 +128,10 @@ body.dark-mode .form-control {
    color: #f8fafc !important;
 }
 
-body.dark-mode .form-control::placeholder {
-   color: #94a3b8 !important;
-}
+body.dark-mode .form-control::placeholder { color: #94a3b8 !important; }
 
 body.dark-mode .text-muted,
-body.dark-mode small.text-muted {
-   color: var(--icy-blue) !important;
-}
+body.dark-mode small.text-muted { color: var(--icy-blue) !important; }
 
 /* Insight & Recommendation Alerts in Dark Mode */
 body.dark-mode .alert-info {
@@ -175,15 +151,11 @@ body.dark-mode .alert-success {
 
 /* Full Wide-Screen Container Mode */
 body.widescreen-mode .container,
-body.widescreen-mode .container-fluid {
-   max-width: 100% !important;
-}
+body.widescreen-mode .container-fluid { max-width: 100% !important; }
 
 /* Print Layout */
 @media print {
-   .noprint {
-      display: none !important;
-   }
+   .noprint { display: none !important; }
    body {
       background: #ffffff !important;
       color: #000000 !important;
@@ -196,7 +168,7 @@ body.widescreen-mode .container-fluid {
 }
 
 /* =========================================
-   Sidebar groups
+   Sidebar Groups
    ========================================= */
 .sidebar-section-label {
    font-size: 0.68rem;
@@ -215,7 +187,7 @@ body.widescreen-mode .container-fluid {
 }
 
 /* =========================================
-   Comparison deltas (▲ / ▼ vs prior period)
+   Comparison Deltas & Share Bars
    ========================================= */
 .delta-badge {
    display: inline-flex;
@@ -237,23 +209,8 @@ body.dark-mode .delta-up { background: rgba(74, 222, 128, 0.15); color: #86efac;
 body.dark-mode .delta-down { background: rgba(248, 113, 113, 0.15); color: #fca5a5; }
 body.dark-mode .delta-flat { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
 
-td.text-end, th.text-end { font-variant-numeric: tabular-nums; }
-
-/* Share bar inside comparison tables */
-.share-bar {
-   display: inline-block;
-   width: 60px;
-   height: 6px;
-   margin-right: 6px;
-   vertical-align: middle;
-   border-radius: 3px;
-   background: rgba(100, 116, 139, 0.18);
-   overflow: hidden;
-}
-.share-bar > span { display: block; height: 100%; background: var(--primary-accent); }
-
 /* =========================================
-   Executive insights
+   Executive Insights
    ========================================= */
 .insight-list .insight {
    display: flex;
@@ -282,7 +239,7 @@ td.text-end, th.text-end { font-variant-numeric: tabular-nums; }
 body.dark-mode .insight-list .insight { border-color: var(--charcoal-blue); }
 
 /* =========================================
-   Labels (customer tiers, chips)
+   Labels (Customer Tiers, Chips)
    ========================================= */
 .label-chip {
    display: inline-block;
@@ -314,7 +271,7 @@ body.dark-mode .label-chip { background: rgba(174, 213, 245, 0.12); color: var(-
 .label-onetime { background: #f1f5f9; color: #64748b; }
 
 /* =========================================
-   User management
+   User Management & RBAC
    ========================================= */
 .user-avatar {
    width: 34px;
@@ -334,15 +291,17 @@ body.dark-mode .label-chip { background: rgba(174, 213, 245, 0.12); color: var(-
 .role-badge.role-manager { background: rgba(124, 58, 237, 0.12); color: #6d28d9; }
 .role-badge.role-supervisor { background: rgba(13, 148, 136, 0.12); color: #0f766e; }
 body.dark-mode .role-badge { background: rgba(174, 213, 245, 0.12); color: var(--icy-blue); }
+
 .perm-yes { color: #16a34a; font-weight: 700; }
 .perm-no { color: #cbd5e1; }
 body.dark-mode .perm-no { color: #475569; }
+
 tr.row-inactive td { opacity: 0.6; }
 tr.row-inactive td:last-child { opacity: 1; }
 tr.row-alert > td { background-color: rgba(220, 38, 38, 0.05) !important; }
 
 /* =========================================
-   Alignment: equal-height KPI / stat cards
+   Equal-Height KPI / Stat Cards & Multi-Selects
    ========================================= */
 .kpi-card,
 .stat-card {
@@ -361,7 +320,6 @@ tr.row-alert > td { background-color: rgba(220, 38, 38, 0.05) !important; }
    font-variant-numeric: tabular-nums;
 }
 
-/* Filter bar: checkbox multi-selects line up with the other controls */
 .multi-select-btn {
    min-width: 190px;
    display: inline-flex;
@@ -396,7 +354,7 @@ body.dark-mode .dropdown-menu {
 }
 body.dark-mode .dropdown-menu .form-check-label { color: #f1f5f9; }
 
-/* Fixed-height table: shows up to 10 rows, scrolls beyond, never grows or shrinks when filtered */
+/* Fixed-Height Scrollable Tables */
 .table-scroll-10 {
    height: 482px;
    overflow-y: auto;
@@ -411,7 +369,7 @@ body.dark-mode .dropdown-menu .form-check-label { color: #f1f5f9; }
 body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--charcoal-blue) !important; }
 
 /* =========================================
-   Global Table Alignment Across All Modules
+   Global Table Alignment & Comparative Bars
    ========================================= */
 .table th,
 .table td {
@@ -425,15 +383,6 @@ body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--ch
    text-align: left !important;
 }
 
-/* Keep action icon buttons aligned cleanly on the right in User Management */
-#users-tbody td:last-child,
-#users-tbody th:last-child {
-   text-align: right !important;
-}
-
-/* =========================================
-   Sales Analysis Comparative Tables (Share Bar & Best Period)
-   ========================================= */
 #cmp-member-head th,
 #cmp-member-tbody td,
 #cmp-period-head th,
@@ -442,7 +391,6 @@ body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--ch
    white-space: nowrap;
 }
 
-/* Share column: aligned progress bar + left-aligned percentage */
 #cmp-member-tbody td:nth-child(3) {
    position: relative;
    padding-left: calc(1.15rem + 78px);
@@ -455,7 +403,6 @@ body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--ch
    transform: translateY(-50%);
    width: 68px;
    height: 7px;
-   margin: 0;
    border-radius: 999px;
    background: rgba(100, 116, 139, 0.2);
    overflow: hidden;
@@ -468,7 +415,6 @@ body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--ch
    background: var(--primary-accent);
 }
 
-/* Best Quarter / Period column: aligned badge + left-aligned ₱ amount */
 #cmp-member-tbody td:last-child {
    position: relative;
    padding-left: calc(1.15rem + 4.8rem);
@@ -484,12 +430,9 @@ body.dark-mode .table-scroll-10 thead.sticky-top th { background-color: var(--ch
 }
 
 /* =========================================
-   Audit Logs: Equal-Width Charts & Compact Filters/Table
+   Audit Logs Compact Overrides
    ========================================= */
-body[data-page="audit"] #audit-action-chart,
-body[data-page="audit"] canvas[id*="action"] {
-   max-height: 265px !important;
-}
+body[data-page="audit"] canvas[id*="action"] { max-height: 265px !important; }
 
 body[data-page="audit"] .form-control,
 body[data-page="audit"] .form-select,
@@ -508,43 +451,8 @@ body[data-page="audit"] .table td {
 }
 
 /* =========================================
-   Forecasting & Trends Module (Theme-Driven)
+   Forecasting & Trends Accents
    ========================================= */
-.fc-range-accent {
-   accent-color: var(--primary-accent);
-}
-
-.fc-btn-primary {
-   background-color: var(--primary-accent) !important;
-   border-color: var(--primary-accent) !important;
-   color: #ffffff !important;
-}
-
-.fc-btn-outline {
-   border-color: var(--primary-accent) !important;
-   color: var(--primary-accent) !important;
-   background-color: transparent !important;
-}
-
-.fc-btn-outline:hover {
-   background-color: var(--primary-accent) !important;
-   color: #ffffff !important;
-}
-
-body.dark-mode .fc-btn-outline {
-   border-color: var(--secondary-accent) !important;
-   color: var(--icy-blue) !important;
-}
-
-body.dark-mode .fc-btn-outline:hover {
-   background-color: var(--primary-accent) !important;
-   color: #ffffff !important;
-}
-
-.fc-kpi-accent {
-   color: var(--primary-accent) !important;
-}
-
-.fc-kpi-secondary {
-   color: var(--secondary-accent) !important;
-}
+.fc-range-accent { accent-color: var(--primary-accent); }
+.fc-kpi-accent { color: var(--primary-accent) !important; }
+.fc-kpi-secondary { color: var(--secondary-accent) !important; }

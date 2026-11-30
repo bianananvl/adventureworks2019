@@ -5,7 +5,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 1. Saved Preferences & Theme
     const savedTheme = localStorage.getItem('aw_theme') || 'light';
-    // Colour-blind-safe palette is the default; existing users are moved onto it once.
     try {
         if (!localStorage.getItem('aw_palette_cvd_migrated')) {
             localStorage.setItem('aw_palette', 'Accessible');
@@ -22,8 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         currency_multiplier: 1.0
     };
 
-const palettes = {
-        // Validated categorical order: passes colour-vision-deficiency separation in light and dark mode
+    const palettes = {
         Accessible: {
             primary: '#257de0',
             fill: 'rgba(37, 125, 224, 0.15)',
@@ -64,11 +62,16 @@ const palettes = {
         JPY: { code: 'JPY', symbol: '¥', multiplier: 154.5 }
     };
 
+    const getSession = () => {
+        try { return JSON.parse(localStorage.getItem('aw_session') || '{}'); }
+        catch { return {}; }
+    };
+
     applyTheme(savedTheme);
     applyPaletteToUI(savedPalette);
     if (savedWidescreen) document.body.classList.add('widescreen-mode');
 
-    const activeSession = JSON.parse(localStorage.getItem('aw_session') || '{}');
+    const activeSession = getSession();
     const sessionRole = (activeSession.role || '').toUpperCase();
     const currentPageKey = document.body.getAttribute('data-page') || '';
 
@@ -111,7 +114,6 @@ const palettes = {
             localStorage.setItem('aw_default_chart', e.target.value);
         });
     }
-
     if (setCurrencyEl) {
         setCurrencyEl.addEventListener('change', (e) => {
             const preset = presetRates[e.target.value];
@@ -122,34 +124,24 @@ const palettes = {
             }
         });
     }
-
     if (btnSaveCurrency) {
         btnSaveCurrency.addEventListener('click', async () => {
             const feedback = document.getElementById('settings-feedback');
             try {
-                const res = await fetch('/api/settings/', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        currency_code: setCurrencyCodeEl?.value || 'USD',
-                        currency_symbol: setCurrencySymbolEl?.value || '$',
-                        currency_multiplier: setCurrencyMultEl?.value || 1.0
-                    })
+                const data = await apiSend('/api/settings/', {
+                    currency_code: setCurrencyCodeEl?.value || 'USD',
+                    currency_symbol: setCurrencySymbolEl?.value || '$',
+                    currency_multiplier: setCurrencyMultEl?.value || 1.0
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || 'Failed to save settings');
                 activeCurrency = data;
                 if (feedback) {
                     feedback.className = 'alert alert-success py-2 small mb-3';
                     feedback.textContent = `Saved global currency: ${data.currency_code} (${data.currency_symbol}) × ${data.currency_multiplier}. All reports will now display scaled figures.`;
-                    feedback.classList.remove('d-none');
                 }
             } catch (err) {
                 if (feedback) {
                     feedback.className = 'alert alert-danger py-2 small mb-3';
                     feedback.textContent = err.message;
-                    feedback.classList.remove('d-none');
                 }
             }
         });
@@ -172,14 +164,9 @@ const palettes = {
     // Build & Enforce Top Export Toolbar (Export CSV, Export PDF, and Single Export PNG Checkbox Dropdown)
     const exportEligiblePages = ['executive', 'sales', 'customers', 'revenue_loss', 'cost'];
     const isBulkExportAllowed = [
-    'ADMINISTRATOR',
-    'MANAGER',
-    'SUPERVISOR',
-    'SALES_ANALYST',
-    'CUSTOMER_ANALYST',
-    'FINANCIAL_ANALYST',
-    'COST_ANALYST'
-].includes(sessionRole);
+        'ADMINISTRATOR', 'MANAGER', 'SUPERVISOR',
+        'SALES_ANALYST', 'CUSTOMER_ANALYST', 'FINANCIAL_ANALYST', 'COST_ANALYST'
+    ].includes(sessionRole);
 
     if (exportEligiblePages.includes(currentPageKey)) {
         const pageHeader = document.querySelector('.container-fluid h2, .container-fluid h3');
@@ -194,12 +181,8 @@ const palettes = {
             toolbar.className = 'd-flex flex-wrap align-items-center gap-2';
 
             const bulkButtonsHtml = isBulkExportAllowed ? `
-                <button type="button" id="btn-export-csv" class="btn btn-sm btn-outline-primary fw-semibold px-3">
-                    Export CSV
-                </button>
-                <button type="button" id="btn-export-pdf" class="btn btn-sm btn-primary fw-semibold px-3">
-                    Export PDF
-                </button>
+                <button type="button" id="btn-export-csv" class="btn btn-sm btn-outline-primary fw-semibold px-3">Export CSV</button>
+                <button type="button" id="btn-export-pdf" class="btn btn-sm btn-primary fw-semibold px-3">Export PDF</button>
             ` : '';
 
             toolbar.innerHTML = `
@@ -333,8 +316,7 @@ const palettes = {
     });
 
     // ==========================================================================
-    // CONSISTENT NUMBER FORMATTING (K / M / B everywhere)
-    // Backend already multiplies monetary values by SystemSettings.currency_multiplier
+    // CONSISTENT NUMBER FORMATTING & DOM HELPERS
     // ==========================================================================
     function compactNumber(value, decimals = 2) {
         const val = Number(value || 0);
@@ -376,7 +358,6 @@ const palettes = {
         return `<span class="delta-badge ${cls}">${arrow} ${Math.abs(v).toFixed(1)}%${suffix ? ` <span class="delta-suffix">${suffix}</span>` : ''}</span>`;
     }
 
-    // Growth badge that switches to like-for-like (same months) for partial years
     function growthCell(rawPct, row, lflKey = 'lfl_pct') {
         if (row && row.partial && row[lflKey] !== null && row[lflKey] !== undefined) {
             return `<span title="Like-for-like: ${escapeHtml(row.lfl_label || 'same months as prior year')}">${deltaBadge(row[lflKey], { suffix: 'LFL' })}</span>`;
@@ -393,9 +374,14 @@ const palettes = {
         return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
-    // Safe for a single-quoted JS string inside an HTML attribute (onclick="fn('...')")
-    function jsAttr(str) {
-        return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    function setText(id, text) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    }
+
+    function setHtml(id, html) {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
     }
 
     function setMoneyEl(id, scaledAmount) {
@@ -405,17 +391,14 @@ const palettes = {
         el.title = `${activeCurrency.currency_symbol || '$'}${Number(scaledAmount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
     }
 
-    function setHtml(id, html) {
-        const el = document.getElementById(id);
-        if (el) el.innerHTML = html;
+    function priorHint(customMsg) {
+        const msg = customMsg || (yearLabel() ? 'No prior-year data' : 'Select one year to compare');
+        return `<span class="delta-badge delta-flat">${msg}</span>`;
     }
 
     function updateCurrencyBadge(currencyObj) {
         if (currencyObj) activeCurrency = currencyObj;
-        const badge = document.getElementById('active-currency-badge');
-        if (badge) {
-            badge.textContent = `Currency: ${activeCurrency.currency_code} (${activeCurrency.currency_symbol})`;
-        }
+        setText('active-currency-badge', `Currency: ${activeCurrency.currency_code} (${activeCurrency.currency_symbol})`);
     }
 
     function applyPaletteToUI(paletteName) {
@@ -435,7 +418,6 @@ const palettes = {
         return document.body.classList.contains('dark-mode') && pal.dark ? pal.dark : pal.colors;
     }
 
-    // Dark ink on light fills (yellow, aqua, pink), white on dark fills
     function textOn(hex) {
         const n = parseInt(String(hex).replace('#', ''), 16);
         const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
@@ -446,7 +428,6 @@ const palettes = {
         return (lum + 0.05) / 0.05 > 1.05 / (lum + 0.05) ? 'text-dark' : 'text-white';
     }
 
-    // Colour follows the entity (series / category name), not its rank, so filters never repaint survivors.
     function colorFor(scope, name) {
         if (/^Other\b/.test(String(name))) return OTHER_COLOR;
         const colors = activeColors();
@@ -460,7 +441,6 @@ const palettes = {
         return colors[reg[name] % colors.length];
     }
 
-    // Draws value labels on bars/points and % share on pie/doughnut slices
     const valueLabelPlugin = {
         id: 'valueLabels',
         afterDatasetsDraw(chart, _args, pluginOpts) {
@@ -592,11 +572,10 @@ const palettes = {
     }
 
     function logExport(name, format) {
-        fetch('/api/audit/log-export/', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chart_name: name, module: currentPageKey || 'Dashboard', format })
+        apiSend('/api/audit/log-export/', {
+            chart_name: name,
+            module: currentPageKey || 'Dashboard',
+            format
         }).catch(() => {});
     }
 
@@ -657,10 +636,6 @@ const palettes = {
         refreshPngExportDropdown();
     }
 
-    /**
-     * opts: { money (default true), percent, valueLabels, stacked, xTitle, yTitle, secondaryPercent, y1Title }
-     * datasets may carry { type: 'line', yAxisID: 'y1' } to mix a % line into a bar chart.
-     */
     function renderChart(canvasId, defaultType, labels, datasets, opts = {}) {
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
@@ -758,6 +733,18 @@ const palettes = {
         return data;
     }
 
+    async function apiSend(url, body, method = 'POST') {
+        const res = await fetch(url, {
+            method,
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+    }
+
     function showPageError(msg) {
         const banner = document.getElementById('api-error-banner');
         if (banner) {
@@ -767,19 +754,13 @@ const palettes = {
     }
 
     function hidePageError() {
-        const banner = document.getElementById('api-error-banner');
-        if (banner) banner.classList.add('d-none');
+        document.getElementById('api-error-banner')?.classList.add('d-none');
     }
 
     // 2. Populate Live Filters from AdventureWorks2019 (/api/filters/)
     let yearFilter = document.getElementById('global-year');
     let categoryFilter = document.getElementById('global-category');
 
-    /**
-     * Replaces a <select> with a checkbox dropdown so users can pick one, several or all values
-     * (e.g. 2011 + 2012 only). The returned wrapper exposes `.value` as a comma-separated list and
-     * fires a 'change' event, so the rest of the code treats it like the old <select>.
-     */
     function buildMultiSelect(selectEl, items, { allLabel, noun }) {
         const id = selectEl.id;
         const wrap = document.createElement('div');
@@ -812,10 +793,10 @@ const palettes = {
         const emit = () => { refreshLabel(); wrap.dispatchEvent(new Event('change')); };
         boxes.forEach(b => b.addEventListener('change', emit));
         wrap.querySelector('.ms-clear').addEventListener('click', () => {
-                    const allChecked = boxes.every(b => b.checked);
-                    boxes.forEach(b => { b.checked = !allChecked; });
-                    emit();
-                });
+            const allChecked = boxes.every(b => b.checked);
+            boxes.forEach(b => { b.checked = !allChecked; });
+            emit();
+        });
 
         Object.defineProperty(wrap, 'value', {
             get: () => {
@@ -834,6 +815,7 @@ const palettes = {
         });
         return wrap;
     }
+
     const staffCheckboxList = document.getElementById('staff-checkbox-list');
     const staffDropdownBtn = document.getElementById('staffDropdownBtn');
     const custSearch = document.getElementById('cust-search');
@@ -841,8 +823,7 @@ const palettes = {
 
     function getSelectedStaffIds() {
         if (!staffCheckboxList) return [];
-        return Array.from(staffCheckboxList.querySelectorAll('input.staff-checkbox:checked'))
-            .map(cb => cb.value);
+        return Array.from(staffCheckboxList.querySelectorAll('input.staff-checkbox:checked')).map(cb => cb.value);
     }
 
     function updateStaffDropdownLabel() {
@@ -869,8 +850,7 @@ const palettes = {
                     { allLabel: ys.length ? `All Years (${ys[0]}–${ys[ys.length - 1]})` : 'All Years', noun: 'years' });
             }
             if (categoryFilter && Array.isArray(meta.categories)) {
-                const session = JSON.parse(localStorage.getItem('aw_session') || '{}');
-                const lockedCat = session.permissions?.assigned_category_id;
+                const lockedCat = getSession().permissions?.assigned_category_id;
                 categoryFilter = buildMultiSelect(categoryFilter,
                     meta.categories.map(c => ({ value: String(c.ProductCategoryID), label: c.Name })),
                     { allLabel: 'All Product Categories', noun: 'categories' });
@@ -887,8 +867,8 @@ const palettes = {
                     </div>
                 ` + meta.sales_staff.map(s => `
                     <div class="form-check mx-2 my-1">
-                        <input class="form-check-input staff-checkbox" type="checkbox" value="${s.staff_id}" data-name="${s.staff_name}" id="staff-cb-${s.staff_id}">
-                        <label class="form-check-label small" for="staff-cb-${s.staff_id}">${s.staff_name}</label>
+                        <input class="form-check-input staff-checkbox" type="checkbox" value="${s.staff_id}" data-name="${escapeHtml(s.staff_name)}" id="staff-cb-${s.staff_id}">
+                        <label class="form-check-label small" for="staff-cb-${s.staff_id}">${escapeHtml(s.staff_name)}</label>
                     </div>
                 `).join('');
 
@@ -899,14 +879,11 @@ const palettes = {
                     });
                 });
 
-                const clearBtn = document.getElementById('btn-clear-staff');
-                if (clearBtn) {
-                    clearBtn.addEventListener('click', () => {
-                        staffCheckboxList.querySelectorAll('input.staff-checkbox').forEach(cb => { cb.checked = false; });
-                        updateStaffDropdownLabel();
-                        loadPageData();
-                    });
-                }
+                document.getElementById('btn-clear-staff')?.addEventListener('click', () => {
+                    staffCheckboxList.querySelectorAll('input.staff-checkbox').forEach(cb => { cb.checked = false; });
+                    updateStaffDropdownLabel();
+                    loadPageData();
+                });
             }
         } catch (err) {
             showPageError(`Filter load error: ${err.message}`);
@@ -923,9 +900,7 @@ const palettes = {
         const custLimit = document.getElementById('cust-limit');
         if (custLimit) params.set('limit', custLimit.value);
         const staffIds = getSelectedStaffIds();
-        if (staffIds.length > 0) {
-            params.set('staff_ids', staffIds.join(','));
-        }
+        if (staffIds.length > 0) params.set('staff_ids', staffIds.join(','));
         const qs = params.toString();
         return qs ? `?${qs}` : '';
     }
@@ -933,16 +908,13 @@ const palettes = {
     function filterVipTable() {
         const q = (custSearch?.value || '').trim().toLowerCase();
         document.querySelectorAll('#vip-table tbody tr').forEach(row => {
-            const text = row.textContent.toLowerCase();
-            row.style.display = text.includes(q) ? '' : 'none';
+            row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
         });
     }
-
-    // 3. Page-Specific Live Data Loaders
+// 3. Page-Specific Live Data Loaders
     const pageType = document.body.getAttribute('data-page');
 
     function yearLabel() {
-        // A single selected year enables "vs prior year" comparisons
         const v = yearFilter ? String(yearFilter.value || '') : '';
         return v && !v.includes(',') ? v : null;
     }
@@ -970,11 +942,8 @@ const palettes = {
         const metricLabel = cmpMetric?.selectedOptions[0]?.textContent || 'Revenue';
         const granLabel = { year: 'Year', quarter: 'Quarter', month: 'Month' }[data.granularity];
 
-        const sub = document.getElementById('cmp-subtitle');
-        if (sub) {
-            sub.textContent = `${metricLabel} by ${granLabel.toLowerCase()}, compared across ${data.dimension === 'total' ? 'all sales' : data.dimension_label.toLowerCase()}`
-                + (yearFilter && yearFilter.value ? ` · ${String(yearFilter.value).split(',').join(', ')} only` : ' · all years');
-        }
+        setText('cmp-subtitle', `${metricLabel} by ${granLabel.toLowerCase()}, compared across ${data.dimension === 'total' ? 'all sales' : data.dimension_label.toLowerCase()}`
+            + (yearFilter && yearFilter.value ? ` · ${String(yearFilter.value).split(',').join(', ')} only` : ' · all years'));
 
         renderChart(
             'salesCompareChart',
@@ -984,7 +953,6 @@ const palettes = {
             { money: isMoney, valueLabels: data.periods.length * data.series.length <= 16, xTitle: granLabel, yTitle: `${metricLabel}${isMoney ? ` (${activeCurrency.currency_code})` : ''}` }
         );
 
-        // YoY overlay (same quarter / month across years)
         const yoyCard = document.getElementById('sales-yoy-card');
         if (yoyCard) {
             const show = !!data.yoy_overlay && data.yoy_overlay.series.length > 1;
@@ -1027,7 +995,7 @@ const palettes = {
     }
 
     [cmpGranularity, cmpDimension, cmpMetric].forEach(el => {
-        if (el) el.addEventListener('change', () => loadSalesComparison().catch(err => showPageError(`Comparison error: ${err.message}`)));
+        el?.addEventListener('change', () => loadSalesComparison().catch(err => showPageError(`Comparison error: ${err.message}`)));
     });
 
     // ---- Comparative Revenue & Loss ----
@@ -1052,7 +1020,7 @@ const palettes = {
             { money: !isPct, percent: isPct, valueLabels: cats.length * years.length <= 20, xTitle: 'Product Category', yTitle: revCatMetric?.selectedOptions[0]?.textContent }
         );
         setHtml('rev-cat-year-head', `<tr><th>Category</th>${years.map(y => `<th class="text-end">${y}${partialYears.includes(y) ? '*' : ''}</th>`).join('')}<th class="text-end">${years[ib] ?? ''} vs ${years[ia] ?? ''}</th></tr>`);
-        setHtml('rev-cat-year-note', partialYears.length ? `* Partial year (${partialYears.join(', ')}); the growth column compares the latest two full years.` : '');
+        setText('rev-cat-year-note', partialYears.length ? `* Partial year (${partialYears.join(', ')}); the growth column compares the latest two full years.` : '');
         setHtml('rev-cat-year-tbody', cats.map(c => {
             const vals = c.years.map(y => y[metric]);
             const ok = ia >= 0 && ib >= 0;
@@ -1076,11 +1044,8 @@ const palettes = {
         const rows = data.period_table;
         const code = activeCurrency.currency_code;
 
-        const sub = document.getElementById('rev-cmp-subtitle');
-        if (sub) {
-            sub.textContent = `Net revenue, COGS and gross profit by ${granLabel.toLowerCase()} with margin % (dashed) on the right axis`
-                + (yearFilter && yearFilter.value ? ` · ${String(yearFilter.value).split(',').join(', ')} only` : ' · all years');
-        }
+        setText('rev-cmp-subtitle', `Net revenue, COGS and gross profit by ${granLabel.toLowerCase()} with margin % (dashed) on the right axis`
+            + (yearFilter && yearFilter.value ? ` · ${String(yearFilter.value).split(',').join(', ')} only` : ' · all years'));
 
         renderChart(
             'revCompareChart',
@@ -1125,10 +1090,10 @@ const palettes = {
         renderRevenueCategoryByYear();
     }
 
-    if (revGranularity) revGranularity.addEventListener('change', () => loadRevenueComparison().catch(err => showPageError(`Comparison error: ${err.message}`)));
-    if (revCatMetric) revCatMetric.addEventListener('change', renderRevenueCategoryByYear);
+    revGranularity?.addEventListener('change', () => loadRevenueComparison().catch(err => showPageError(`Comparison error: ${err.message}`)));
+    revCatMetric?.addEventListener('change', renderRevenueCategoryByYear);
 
-    // ---- Executive insights ----
+    // ---- Executive Insights ----
     function buildExecutiveInsights({ sales, revLoss, yearly, selectedYear }) {
         const insights = [];
         const full = yearly.filter(y => !y.partial_year);
@@ -1188,12 +1153,10 @@ const palettes = {
     }
 
     function renderInsights(list) {
-        const el = document.getElementById('exec-insights');
-        if (!el) return;
         const icons = { up: '▲', down: '▼', info: '●', warn: '!' };
-        el.innerHTML = list.length
+        setHtml('exec-insights', list.length
             ? list.map(i => `<li class="insight insight-${i.tone}"><span class="insight-icon">${icons[i.tone]}</span><span>${i.text}</span></li>`).join('')
-            : '<li class="text-muted small">No insights available for this selection.</li>';
+            : '<li class="text-muted small">No insights available for this selection.</li>');
     }
 
     async function loadPageData() {
@@ -1218,16 +1181,13 @@ const palettes = {
 
                 setMoneyEl('kpi-total-sales', sKpi.total_sales_amount);
                 setHtml('kpi-total-orders', `${formatCount(sKpi.total_orders)} orders · ${formatCount(sKpi.total_units_sold)} units`);
-                const custEl = document.getElementById('kpi-active-customers');
-                if (custEl) custEl.textContent = formatCount(totalCust);
-                const marginEl = document.getElementById('kpi-gross-margin');
-                if (marginEl) marginEl.textContent = formatPct(fSum.gross_margin_pct);
+                setText('kpi-active-customers', formatCount(totalCust));
+                setText('kpi-gross-margin', formatPct(fSum.gross_margin_pct));
                 setMoneyEl('kpi-avg-order', avgOrder);
 
-                // YoY deltas: exactly one year selected; partial years compare the same months (like-for-like)
                 const prior = overview.prior_year;
                 const curr = selectedYear ? yearly.find(y => String(y.year) === String(selectedYear)) : null;
-                const hint = selectedYear ? '<span class="delta-badge delta-flat">No prior-year data</span>' : '<span class="delta-badge delta-flat">Select one year to compare</span>';
+                const hint = priorHint();
                 const sfx = prior?.comparison_label || priorSuffix();
                 if (prior) {
                     setHtml('kpi-sales-delta', deltaBadge(pctChange(sKpi.total_sales_amount, prior.total_sales_amount), { suffix: sfx }));
@@ -1294,29 +1254,24 @@ const palettes = {
                 const k = sales.kpis || {};
                 const prior = sales.prior_year;
                 setMoneyEl('sales-kpi-revenue', k.total_sales_amount);
-                const ordEl = document.getElementById('sales-kpi-orders');
-                if (ordEl) ordEl.textContent = formatCount(k.total_orders);
-                const unitEl = document.getElementById('sales-kpi-units');
-                if (unitEl) unitEl.textContent = formatCount(k.total_units_sold);
+                setText('sales-kpi-orders', formatCount(k.total_orders));
+                setText('sales-kpi-units', formatCount(k.total_units_sold));
                 setMoneyEl('sales-kpi-avg-line', k.avg_line_value);
+
                 const sfx = prior?.comparison_label || priorSuffix();
-                const noCmp = yearLabel() ? (getSelectedStaffIds().length ? '<span class="delta-badge delta-flat">Staff filter active</span>' : '<span class="delta-badge delta-flat">No prior-year data</span>') : '<span class="delta-badge delta-flat">Select one year to compare</span>';
+                const noCmp = priorHint(yearLabel() && getSelectedStaffIds().length ? 'Staff filter active' : null);
                 setHtml('sales-kpi-revenue-delta', prior ? deltaBadge(pctChange(k.total_sales_amount, prior.total_sales_amount), { suffix: sfx }) : noCmp);
                 setHtml('sales-kpi-orders-delta', prior ? deltaBadge(pctChange(k.total_orders, prior.total_orders), { suffix: sfx }) : noCmp);
                 setHtml('sales-kpi-units-delta', prior ? deltaBadge(pctChange(k.total_units_sold, prior.total_units_sold), { suffix: sfx }) : noCmp);
                 setHtml('sales-kpi-aov-delta', prior ? deltaBadge(pctChange(k.total_orders ? k.total_sales_amount / k.total_orders : 0, prior.avg_order_value), { suffix: `AOV ${sfx}` }) : noCmp);
 
-                // Multi-Staff Year-over-Year Comparison Chart
                 const compRows = sales.staff_comparison || [];
                 const selectedIds = getSelectedStaffIds();
-                const compSub = document.getElementById('staff-comp-subtitle');
-                if (compSub) {
-                    compSub.textContent = selectedIds.length >= 2
-                        ? `Comparing ${selectedIds.length} selected sales staff across all recorded years (${activeCurrency.currency_code}).`
-                        : selectedIds.length === 1
-                            ? 'Showing yearly performance for 1 selected staff member. Check 1+ more to compare side-by-side.'
-                            : 'Showing all sales staff across years. Use the Compare Sales Staff filter above to isolate 2+ staff.';
-                }
+                setText('staff-comp-subtitle', selectedIds.length >= 2
+                    ? `Comparing ${selectedIds.length} selected sales staff across all recorded years (${activeCurrency.currency_code}).`
+                    : selectedIds.length === 1
+                        ? 'Showing yearly performance for 1 selected staff member. Check 1+ more to compare side-by-side.'
+                        : 'Showing all sales staff across years. Use the Compare Sales Staff filter above to isolate 2+ staff.');
 
                 const years = Array.from(new Set(compRows.map(r => r.year))).sort((a, b) => a - b);
                 const staffNames = Array.from(new Set(compRows.map(r => r.staff_name)));
@@ -1332,24 +1287,21 @@ const palettes = {
 
                 const cats = sales.sales_by_category || [];
                 const totalCatSales = cats.reduce((acc, c) => acc + Number(c.sales_amount || 0), 0);
-                const tileGrid = document.getElementById('category-tile-grid');
-                if (tileGrid) {
-                    tileGrid.innerHTML = cats.map((c) => {
-                        const share = totalCatSales ? ((c.sales_amount / totalCatSales) * 100).toFixed(1) : '0.0';
-                        const bg = colorFor('salesCategoryChart:cat', c.category_name);
-                        const textClass = textOn(bg);
-                        return `
-                            <div class="col-6">
-                                <div class="p-4 ${textClass} rounded shadow-sm territory-tile" style="background-color: ${bg};"
-                                     data-bs-toggle="modal" data-bs-target="#detailModal"
-                                     onclick="showCategoryDetail('${jsAttr(c.category_name)}', '${formatMoney(c.sales_amount)}', '${share}%', '${formatCount(c.units_sold)}')">
-                                    <h5 class="fw-bold mb-1">${escapeHtml(c.category_name)}</h5>
-                                    <div class="money-val fw-semibold">${formatMoney(c.sales_amount)}</div>
-                                    <small>${share}% Share · ${formatCount(c.units_sold)} units</small>
-                                </div>
-                            </div>`;
-                    }).join('');
-                }
+                setHtml('category-tile-grid', cats.map((c) => {
+                    const share = totalCatSales ? ((c.sales_amount / totalCatSales) * 100).toFixed(1) : '0.0';
+                    const bg = colorFor('salesCategoryChart:cat', c.category_name);
+                    return `
+                        <div class="col-6">
+                            <div class="p-4 ${textOn(bg)} rounded shadow-sm territory-tile" style="background-color: ${bg};"
+                                data-bs-toggle="modal" data-bs-target="#detailModal"
+                                data-cat="${escapeHtml(c.category_name)}" data-sales="${formatMoney(c.sales_amount)}"
+                                data-share="${share}%" data-units="${formatCount(c.units_sold)}">
+                                <h5 class="fw-bold mb-1">${escapeHtml(c.category_name)}</h5>
+                                <div class="money-val fw-semibold">${formatMoney(c.sales_amount)}</div>
+                                <small>${share}% Share · ${formatCount(c.units_sold)} units</small>
+                            </div>
+                        </div>`;
+                }).join(''));
 
                 renderChart(
                     'salesCategoryChart',
@@ -1382,31 +1334,28 @@ const palettes = {
                 const totalSpend = segs.reduce((a, s) => a + Number(s.total_spend || 0), 0);
                 const totalCust = segs.reduce((a, s) => a + Number(s.customer_count || 0), 0);
 
-                const segCards = document.getElementById('segment-summary-row');
-                if (segCards) {
-                    segCards.innerHTML = segs.map(s => {
-                        const isStore = s.customer_segment.startsWith('B2B');
-                        return `
-                        <div class="col-md-6">
-                            <div class="card p-3 border-0 shadow-sm stat-card">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <small class="text-muted">${escapeHtml(s.customer_segment)}</small>
-                                    <span class="badge ${isStore ? 'bg-primary' : 'bg-info text-dark'}">${isStore ? 'B2B Store' : 'B2C Individual'}</span>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-baseline mt-1">
-                                    <h3 class="fw-bold mb-0">${formatCount(s.customer_count)} <small class="fs-6 fw-normal text-muted">customers</small></h3>
-                                    <span class="fw-bold text-accent money-val">${formatMoney(s.total_spend)}</span>
-                                </div>
-                                <div class="d-flex flex-wrap gap-2 mt-2">
-                                    <span class="label-chip">Orders: ${formatCount(s.total_orders)}</span>
-                                    <span class="label-chip">Avg Order: ${formatMoney(s.avg_order_value)}</span>
-                                    <span class="label-chip">Customer Share: ${formatPct(totalCust ? (s.customer_count / totalCust) * 100 : 0)}</span>
-                                    <span class="label-chip">Revenue Share: ${formatPct(totalSpend ? (s.total_spend / totalSpend) * 100 : 0)}</span>
-                                </div>
+                setHtml('segment-summary-row', segs.map(s => {
+                    const isStore = s.customer_segment.startsWith('B2B');
+                    return `
+                    <div class="col-md-6">
+                        <div class="card p-3 border-0 shadow-sm stat-card">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">${escapeHtml(s.customer_segment)}</small>
+                                <span class="badge ${isStore ? 'bg-primary' : 'bg-info text-dark'}">${isStore ? 'B2B Store' : 'B2C Individual'}</span>
                             </div>
-                        </div>`;
-                    }).join('');
-                }
+                            <div class="d-flex justify-content-between align-items-baseline mt-1">
+                                <h3 class="fw-bold mb-0">${formatCount(s.customer_count)} <small class="fs-6 fw-normal text-muted">customers</small></h3>
+                                <span class="fw-bold text-accent money-val">${formatMoney(s.total_spend)}</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <span class="label-chip">Orders: ${formatCount(s.total_orders)}</span>
+                                <span class="label-chip">Avg Order: ${formatMoney(s.avg_order_value)}</span>
+                                <span class="label-chip">Customer Share: ${formatPct(totalCust ? (s.customer_count / totalCust) * 100 : 0)}</span>
+                                <span class="label-chip">Revenue Share: ${formatPct(totalSpend ? (s.total_spend / totalSpend) * 100 : 0)}</span>
+                            </div>
+                        </div>
+                    </div>`;
+                }).join(''));
 
                 renderChart(
                     'segmentChart',
@@ -1435,7 +1384,11 @@ const palettes = {
                         const badgeClass = c.segment === 'Store' ? 'bg-primary' : 'bg-info text-dark';
                         return `
                             <tr style="cursor:pointer;" data-bs-toggle="modal" data-bs-target="#detailModal"
-                                onclick="showCustomerDetail('${jsAttr(c.customer_name)}', '${c.segment_label}', '${c.AccountNumber}', '${formatMoney(c.total_spend)}', ${c.order_frequency}, '${lastDate}', '${c.loyalty_label}', '${c.value_label}', '${formatMoney(c.avg_order_value)}')">
+                                data-cust-name="${escapeHtml(c.customer_name)}" data-seg="${escapeHtml(c.segment_label)}"
+                                data-acct="${escapeHtml(c.AccountNumber)}" data-spend="${formatMoney(c.total_spend)}"
+                                data-orders="${c.order_frequency}" data-last="${lastDate}"
+                                data-loyalty="${escapeHtml(c.loyalty_label)}" data-value="${escapeHtml(c.value_label)}"
+                                data-aov="${formatMoney(c.avg_order_value)}">
                                 <td>${idx + 1}</td>
                                 <td class="fw-semibold">${escapeHtml(c.customer_name)}</td>
                                 <td><code>${c.AccountNumber}</code></td>
@@ -1470,43 +1423,33 @@ const palettes = {
 
                 setMoneyEl('rev-gross-before', s.gross_revenue_before_discount);
                 setMoneyEl('rev-discount-erosion', s.discount_erosion);
-                const leakEl = document.getElementById('rev-leakage-rate');
-                if (leakEl) leakEl.textContent = `${formatPct(leakageRate)} of gross revenue`;
+                setText('rev-leakage-rate', `${formatPct(leakageRate)} of gross revenue`);
                 setMoneyEl('rev-net-product', s.net_product_revenue);
                 setMoneyEl('rev-gross-profit', s.gross_profit);
-                const gmEl = document.getElementById('rev-gross-margin');
-                if (gmEl) gmEl.textContent = `${formatPct(s.gross_margin_pct)} Gross Margin`;
+                setText('rev-gross-margin', `${formatPct(s.gross_margin_pct)} Gross Margin`);
 
                 const sfx = prior?.comparison_label || priorSuffix();
-                const hint = yearLabel() ? '<span class="delta-badge delta-flat">No prior-year data</span>' : '<span class="delta-badge delta-flat">Select one year to compare</span>';
+                const hint = priorHint();
                 setHtml('rev-gross-delta', prior ? deltaBadge(pctChange(s.gross_revenue_before_discount, prior.gross_revenue_before_discount), { suffix: sfx }) : hint);
                 setHtml('rev-discount-delta', prior ? deltaBadge(pctChange(s.discount_erosion, prior.discount_erosion), { suffix: sfx, invert: true }) : hint);
                 setHtml('rev-net-delta', prior ? deltaBadge(pctChange(s.net_product_revenue, prior.total_sales_amount), { suffix: sfx }) : hint);
                 setHtml('rev-profit-delta', prior ? deltaBadge(pctChange(s.gross_profit, prior.gross_profit), { suffix: sfx }) : hint);
 
-                const govNote = document.getElementById('rev-governance-note');
-                if (govNote && rev.governance?.documented_limitation) {
-                    govNote.textContent = rev.governance.documented_limitation;
+                if (rev.governance?.documented_limitation) {
+                    setText('rev-governance-note', rev.governance.documented_limitation);
                 }
 
-                const lossBody = document.getElementById('negative-margin-tbody');
                 const negItems = rev.negative_margin_products || [];
-                if (lossBody) {
-                    if (negItems.length === 0) {
-                        lossBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No negative-margin products recorded for this filter selection.</td></tr>';
-                    } else {
-                        lossBody.innerHTML = negItems.map(item => `
-                            <tr>
-                                <td class="fw-semibold">${escapeHtml(item.product_name)}</td>
-                                <td>${escapeHtml(item.category_name)}</td>
-                                <td class="text-end">${formatCount(item.units_sold)}</td>
-                                <td class="text-end money-val">${formatMoney(item.net_revenue)}</td>
-                                <td class="text-end money-val">${formatMoney(item.standard_cogs)}</td>
-                                <td class="text-end money-val text-danger fw-bold">${formatMoney(item.net_margin_variance)}</td>
-                            </tr>
-                        `).join('');
-                    }
-                }
+                setHtml('negative-margin-tbody', negItems.length ? negItems.map(item => `
+                    <tr>
+                        <td class="fw-semibold">${escapeHtml(item.product_name)}</td>
+                        <td>${escapeHtml(item.category_name)}</td>
+                        <td class="text-end">${formatCount(item.units_sold)}</td>
+                        <td class="text-end money-val">${formatMoney(item.net_revenue)}</td>
+                        <td class="text-end money-val">${formatMoney(item.standard_cogs)}</td>
+                        <td class="text-end money-val text-danger fw-bold">${formatMoney(item.net_margin_variance)}</td>
+                    </tr>
+                `).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No negative-margin products recorded for this filter selection.</td></tr>');
             }
 
             if (pageType === 'cost') {
@@ -1520,8 +1463,7 @@ const palettes = {
                 setMoneyEl('cost-outbound-freight', sc.outbound_freight_cost);
                 setMoneyEl('cost-tax-amount', sc.tax_amount);
                 setMoneyEl('cost-procurement-spend', pc.total_procurement_spend);
-                const poSub = document.getElementById('cost-po-count');
-                if (poSub) poSub.textContent = `${formatCount(pc.total_purchase_orders)} Purchase Orders`;
+                setText('cost-po-count', `${formatCount(pc.total_purchase_orders)} Purchase Orders`);
 
                 const catCosts = cost.cost_by_category || [];
                 renderChart(
@@ -1535,87 +1477,201 @@ const palettes = {
                     { valueLabels: true, xTitle: 'Product Category', yTitle: `Amount (${activeCurrency.currency_code})` }
                 );
 
-                const catBody = document.getElementById('cost-category-tbody');
-                if (catBody) {
-                    catBody.innerHTML = catCosts.map(c => `
-                        <tr>
-                            <td class="fw-semibold">${c.category_name}</td>
-                            <td class="text-end money-val">${formatMoney(c.total_cogs)}</td>
-                            <td class="text-end money-val">${formatMoney(c.total_revenue)}</td>
-                            <td class="text-end"><span class="badge ${c.cost_to_revenue_ratio_pct > 65 ? 'bg-warning text-dark' : 'bg-primary'}">${formatPct(c.cost_to_revenue_ratio_pct)}</span></td>
-                        </tr>
-                    `).join('');
-                }
+                setHtml('cost-category-tbody', catCosts.map(c => `
+                    <tr>
+                        <td class="fw-semibold">${escapeHtml(c.category_name)}</td>
+                        <td class="text-end money-val">${formatMoney(c.total_cogs)}</td>
+                        <td class="text-end money-val">${formatMoney(c.total_revenue)}</td>
+                        <td class="text-end"><span class="badge ${c.cost_to_revenue_ratio_pct > 65 ? 'bg-warning text-dark' : 'bg-primary'}">${formatPct(c.cost_to_revenue_ratio_pct)}</span></td>
+                    </tr>
+                `).join(''));
 
-                const prodBody = document.getElementById('top-cost-products-tbody');
-                if (prodBody) {
-                    prodBody.innerHTML = (cost.top_cost_products || []).map((p, idx) => `
-                        <tr>
-                            <td>${idx + 1}</td>
-                            <td class="fw-semibold">${p.product_name}</td>
-                            <td class="text-end money-val">${formatMoney(p.unit_standard_cost)}</td>
-                            <td class="text-end">${formatCount(p.units_sold)}</td>
-                            <td class="text-end money-val fw-bold">${formatMoney(p.cumulative_cogs)}</td>
-                        </tr>
-                    `).join('');
-                }
+                setHtml('top-cost-products-tbody', (cost.top_cost_products || []).map((p, idx) => `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td class="fw-semibold">${escapeHtml(p.product_name)}</td>
+                        <td class="text-end money-val">${formatMoney(p.unit_standard_cost)}</td>
+                        <td class="text-end">${formatCount(p.units_sold)}</td>
+                        <td class="text-end money-val fw-bold">${formatMoney(p.cumulative_cogs)}</td>
+                    </tr>
+                `).join(''));
             }
-
-            if (pageType === 'rbac') {
-                await renderRbacTable();
-            }
-
-            if (pageType === 'audit') {
-                await renderAuditTable();
-            }
-
-            if (pageType === 'settings') {
-                await loadAdminSettings();
-            }
-
-            if (pageType === 'profile') {
-                renderLiveProfile();
-            }
+            
+            if (pageType === 'forecasting') await renderForecastingPage();
+            if (pageType === 'rbac') await renderRbacTable();
+            if (pageType === 'audit') await renderAuditTable();
+            if (pageType === 'settings') await loadAdminSettings();
+            if (pageType === 'profile') renderLiveProfile();
         } catch (err) {
             showPageError(`Database / API Error: ${err.message}`);
         }
+    }
+
+    // Delegated click handler for Category & Customer detail modals
+    document.addEventListener('click', (e) => {
+        const tile = e.target.closest('.territory-tile[data-cat]');
+        if (tile) {
+            setText('modalTitle', `${tile.dataset.cat} — Category Performance`);
+            setHtml('modalBody', `
+                <p><strong>Total Category Revenue:</strong> ${tile.dataset.sales} (${tile.dataset.share} of filtered sales)</p>
+                <p class="mb-0"><strong>Total Units Sold:</strong> ${tile.dataset.units} units</p>
+            `);
+            return;
+        }
+        const row = e.target.closest('#vip-tbody tr[data-cust-name]');
+        if (row) {
+            const d = row.dataset;
+            setText('modalTitle', `${d.custName} (${d.acct})`);
+            setHtml('modalBody', `
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="badge bg-primary">${escapeHtml(d.seg)}</span>
+                    ${d.value ? `<span class="cust-label label-${d.value.toLowerCase()}">${escapeHtml(d.value)}</span>` : ''}
+                    ${d.loyalty ? `<span class="cust-label label-${d.loyalty.toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(d.loyalty)}</span>` : ''}
+                </div>
+                <p><strong>Lifetime Spend:</strong> ${d.spend} | <strong>Avg Order:</strong> ${d.aov || '—'}</p>
+                <p><strong>Order Frequency:</strong> ${d.orders} orders | <strong>Last Order Date:</strong> ${d.last}</p>
+                <div class="alert alert-info mb-0 small">
+                    <strong>Label rules:</strong> Value tier = rank by lifetime spend in this list (Top 3 Platinum, 4–8 Gold, rest Silver).
+                    Loyalty = order count (1 One-Time, 2–4 Repeat, 5–9 Loyal, 10+ VIP).
+                </div>
+            `);
+        }
+    });
+
+   // ---- Forecasting & Trends ----
+    let fcCache = null;
+
+    function renderForecastView(simPct = 0) {
+        if (!fcCache) return;
+        const mult = 1 + (simPct / 100);
+        const { summary, sales_trend: trend, retention_forecast: ret, demand_forecast: demand } = fcCache;
+        const baseRev = summary.projected_revenue * mult;
+
+        setMoneyEl('fc-kpi-rev', baseRev);
+        setMoneyEl('fc-sim-output', baseRev);
+        setText('fc-kpi-units', formatCount(Math.round(summary.projected_units * mult)));
+        setText('fc-kpi-retention', formatPct(summary.projected_retention_rate));
+        setText('fc-kpi-ret-base', `Current baseline: ${formatPct(summary.retention_rate)}`);
+        setText('fc-kpi-risk', formatCount(summary.at_risk_customers));
+        setHtml('fc-kpi-growth', deltaBadge(Number((summary.projected_growth_pct + simPct).toFixed(1)), { suffix: 'vs prior window' }));
+
+        const hVals = trend.historical_values;
+        const padForecast = Array(trend.forecast_labels.length).fill(null);
+        const fVals = trend.forecast_values.map(v => Number((v * mult).toFixed(2)));
+
+        renderChart(
+            'fcSalesTrendChart',
+            'line',
+            [...trend.historical_labels, ...trend.forecast_labels],
+            [
+                { label: 'Historical Sales', data: [...hVals, ...padForecast] },
+                { label: '3-Period Moving Avg', data: [...trend.moving_average, ...padForecast] },
+                {
+                    label: 'Forecast Projection',
+                    data: [...Array(Math.max(0, hVals.length - 1)).fill(null), hVals.at(-1) ?? null, ...fVals],
+                    type: 'line'
+                }
+            ],
+            { xTitle: 'Period', yTitle: `Revenue (${activeCurrency.currency_code})` }
+        );
+
+        renderChart(
+            'fcRetentionChart',
+            'doughnut',
+            ['Retained Repeat Buyers', 'At-Risk / Cooling', 'New / Single-Order'],
+            [{
+                label: 'Customers',
+                data: [ret.repeat_customers, ret.at_risk_customers, Math.max(0, ret.one_time_customers - ret.at_risk_customers)]
+            }],
+            { money: false, valueLabels: true }
+        );
+
+        setHtml('fc-cat-tbody', (demand.by_category || []).map(c => `
+            <tr>
+                <td class="fw-semibold">${escapeHtml(c.category)}</td>
+                <td class="text-end">${formatCount(c.historical_units)}</td>
+                <td class="text-end fw-bold">${formatCount(Math.round(c.projected_units * mult))}</td>
+                <td class="text-end money-val">${formatMoney(c.projected_revenue * mult)}</td>
+                <td><span class="delta-badge ${c.demand_signal === 'High Surge' ? 'delta-up' : 'delta-flat'}">${escapeHtml(c.demand_signal)}</span></td>
+            </tr>
+        `).join('') || '<tr><td colspan="5" class="text-center text-muted">No category data</td></tr>');
+
+        setHtml('fc-prod-tbody', (demand.top_products || []).map(p => `
+            <tr>
+                <td class="fw-semibold">${escapeHtml(p.product_name)}</td>
+                <td class="text-end">${formatCount(p.historical_units)}</td>
+                <td class="text-end fw-bold">${formatCount(Math.round(p.projected_units * mult))}</td>
+                <td class="text-end text-accent fw-semibold">${formatCount(Math.round(p.recommended_stock * mult))} units</td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" class="text-center text-muted">No product data</td></tr>');
+    }
+
+    async function renderForecastingPage() {
+        const horizonEl = document.getElementById('fc-horizon');
+        if (!horizonEl) return;
+        const data = await apiGet(`/api/reports/forecasting/?horizon=${horizonEl.value}`);
+        if (data.currency) updateCurrencyBadge(data.currency);
+        fcCache = data;
+        renderForecastView(Number(document.getElementById('fc-sim-slider')?.value || 0));
+    }
+
+    if (pageType === 'forecasting') {
+        document.getElementById('fc-horizon')?.addEventListener('change', () =>
+            renderForecastingPage().catch(err => showPageError(`Forecasting error: ${err.message}`))
+        );
+        document.getElementById('fc-sim-slider')?.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            setText('fc-sim-label', val === 0 ? '0% (Baseline Model)' : `${val > 0 ? '+' : ''}${val}% Scenario`);
+            renderForecastView(val);
+        });
+        document.getElementById('fc-export-csv')?.addEventListener('click', () => {
+            if (!fcCache) return;
+            const rows = [
+                ['Category', 'Historical Units', 'Forecast Units', 'Forecast Revenue', 'Demand Signal'],
+                ...(fcCache.demand_forecast.by_category || []).map(c => [
+                    c.category, c.historical_units, c.projected_units, c.projected_revenue, c.demand_signal
+                ])
+            ];
+            const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const link = Object.assign(document.createElement('a'), {
+                href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })),
+                download: `JBABEWorks_Forecasting_${new Date().toISOString().slice(0, 10)}.csv`
+            });
+            link.click();
+            URL.revokeObjectURL(link.href);
+            logExport('Forecasting & Trends Report', 'CSV');
+        });
     }
 
     // 4. Saved Report Configurations (Live CRUD with RBAC)
     async function loadSavedConfigs() {
         const listEl = document.getElementById('saved-configs-tbody');
         if (!listEl) return;
-        const session = JSON.parse(localStorage.getItem('aw_session') || '{}');
-        const canDelete = Boolean(session.permissions?.can_delete_reports);
+        const canDelete = Boolean(getSession().permissions?.can_delete_reports);
 
         try {
             const data = await apiGet('/api/configs/');
             const reports = data.saved_reports || [];
-            if (reports.length === 0) {
-                listEl.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No saved report configurations yet. Create one above!</td></tr>';
-                return;
-            }
-            listEl.innerHTML = reports.map(r => `
+            listEl.innerHTML = reports.length ? reports.map(r => `
                 <tr>
-                    <td class="fw-semibold">${r.title}</td>
-                    <td><span class="badge bg-primary">${r.module}</span></td>
-                    <td><code>${JSON.stringify(r.filter_params)}</code></td>
-                    <td>${r.consultant_notes || '—'}</td>
+                    <td class="fw-semibold">${escapeHtml(r.title)}</td>
+                    <td><span class="badge bg-primary">${escapeHtml(r.module)}</span></td>
+                    <td><code>${escapeHtml(JSON.stringify(r.filter_params))}</code></td>
+                    <td>${escapeHtml(r.consultant_notes || '—')}</td>
                     <td class="text-end">
                         ${canDelete ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteSavedConfig(${r.id})">Delete</button>` : '<span class="text-muted small">View Only</span>'}
                     </td>
                 </tr>
-            `).join('');
+            `).join('') : '<tr><td colspan="5" class="text-center text-muted py-3">No saved report configurations yet. Create one above!</td></tr>';
         } catch (err) {
-            listEl.innerHTML = `<tr><td colspan="5" class="text-danger">${err.message}</td></tr>`;
+            listEl.innerHTML = `<tr><td colspan="5" class="text-danger">${escapeHtml(err.message)}</td></tr>`;
         }
     }
 
-    const configForm = document.getElementById('save-config-form');
-    if (configForm) {
-        configForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const payload = {
+    document.getElementById('save-config-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            await apiSend('/api/configs/create/', {
                 title: document.getElementById('cfg-title').value.trim(),
                 module: document.getElementById('cfg-module').value,
                 filter_params: {
@@ -1623,49 +1679,51 @@ const palettes = {
                     category_id: categoryFilter?.value || 'All'
                 },
                 consultant_notes: document.getElementById('cfg-notes').value.trim()
-            };
-            const res = await fetch('/api/configs/create/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'same-origin',
-                body: JSON.stringify(payload)
             });
-            const data = await res.json();
-            if (!res.ok) {
-                alert(data.error || 'Permission denied.');
-                return;
-            }
-            configForm.reset();
+            e.target.reset();
             loadSavedConfigs();
-        });
-    }
+        } catch (err) {
+            alert(err.message || 'Permission denied.');
+        }
+    });
 
     window.deleteSavedConfig = async function(reportId) {
-        const res = await fetch(`/api/configs/${reportId}/delete/`, {
-            method: 'DELETE',
-            credentials: 'same-origin'
-        });
-        const data = await res.json();
-        if (!res.ok) {
-            alert(data.error || 'Delete permission denied.');
-            return;
+        try {
+            await apiSend(`/api/configs/${reportId}/delete/`, {}, 'DELETE');
+            loadSavedConfigs();
+        } catch (err) {
+            alert(err.message || 'Delete permission denied.');
         }
-        loadSavedConfigs();
     };
 
-    // 5. User Management & RBAC (Administrator) — separate from Audit Logs
+    // 5. User Management & RBAC (Administrator)
     let rbacCache = { users: [], roles: [], matrix: {} };
 
-    async function apiSend(url, body, method = 'POST') {
-        const res = await fetch(url, {
-            method,
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body || {})
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        return data;
+    const BUILTIN_ROLES = new Set([
+        'ADMINISTRATOR', 'MANAGER', 'SUPERVISOR',
+        'SALES_ANALYST', 'CUSTOMER_ANALYST', 'FINANCIAL_ANALYST', 'COST_ANALYST'
+    ]);
+
+    function renderCustomRolesList() {
+        const listEl = document.getElementById('custom-roles-list');
+        if (!listEl) return;
+        const custom = rbacCache.roles.filter(r => !BUILTIN_ROLES.has(r.key));
+        if (custom.length === 0) {
+            listEl.innerHTML = '<div class="text-muted small fst-italic">No custom roles created yet.</div>';
+            return;
+        }
+        listEl.innerHTML = custom.map(r => `
+            <div class="d-flex align-items-center justify-content-between border rounded px-2 py-1 bg-light">
+                <div>
+                    <span class="fw-semibold small">${escapeHtml(r.label)}</span>
+                    <code class="small ms-1">${r.key}</code>
+                    <span class="badge bg-secondary ms-1">${r.user_count} user${r.user_count === 1 ? '' : 's'}</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
+                    ${r.user_count > 0 ? 'disabled title="Reassign users before deleting"' : ''}
+                    onclick="deleteRole('${r.key}', '${escapeHtml(r.label)}')">Delete</button>
+            </div>
+        `).join('');
     }
 
     function roleOptions(selected) {
@@ -1755,16 +1813,18 @@ const palettes = {
         setHtml('rbac-stat-admins', formatCount(s.administrators));
 
         const roleFilter = document.getElementById('user-role-filter');
-        if (roleFilter && roleFilter.options.length <= 1) {
-            roleFilter.innerHTML = '<option value="">All Roles</option>' + roleOptions('');
+        if (roleFilter) {
+            const prev = roleFilter.value;
+            roleFilter.innerHTML = '<option value="">All Roles</option>' + roleOptions(prev);
         }
         renderUserRows();
         renderPermissionMatrix();
+        renderCustomRolesList();
     }
 
     ['user-search', 'user-role-filter', 'user-status-filter'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', renderUserRows);
+        el?.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', renderUserRows);
     });
 
     function getModal(id) {
@@ -1775,7 +1835,7 @@ const palettes = {
     window.openUserModal = function(userId) {
         const u = rbacCache.users.find(x => x.id === userId);
         const isNew = !u;
-        document.getElementById('user-modal-title').textContent = isNew ? 'Add New User' : `Edit User · ${u.username}`;
+        setText('user-modal-title', isNew ? 'Add New User' : `Edit User · ${u.username}`);
         document.getElementById('um-id').value = isNew ? '' : u.id;
         const unameEl = document.getElementById('um-username');
         unameEl.value = isNew ? '' : u.username;
@@ -1819,7 +1879,7 @@ const palettes = {
         try {
             if (id) {
                 await apiSend(`/api/rbac/users/${id}/`, payload);
-                showRbacFeedback(`User updated successfully.`);
+                showRbacFeedback('User updated successfully.');
             } else {
                 payload.username = document.getElementById('um-username').value.trim();
                 payload.password = document.getElementById('um-password').value;
@@ -1838,7 +1898,7 @@ const palettes = {
         const u = rbacCache.users.find(x => x.id === userId);
         if (!u) return;
         document.getElementById('pw-user-id').value = u.id;
-        document.getElementById('pw-username').textContent = u.username;
+        setText('pw-username', u.username);
         document.getElementById('pw-new').value = '';
         document.getElementById('pw-confirm').value = '';
         document.getElementById('pw-error').classList.add('d-none');
@@ -1888,9 +1948,69 @@ const palettes = {
         }
     };
 
+    window.deleteRole = async function(roleKey, roleLabel) {
+        if (!confirm(`Delete custom role '${roleLabel}' (${roleKey})? This cannot be undone.`)) return;
+        try {
+            await apiSend(`/api/rbac/roles/${encodeURIComponent(roleKey)}/delete/`, {});
+            getModal('roleModal')?.hide();
+            showRbacFeedback(`Role '${roleLabel}' deleted.`);
+            await renderRbacTable();
+        } catch (err) {
+            getModal('roleModal')?.hide();
+            showRbacFeedback(err.message, false);
+        }
+    };
+
     document.getElementById('btn-add-user')?.addEventListener('click', () => window.openUserModal(null));
 
-    // 6. Audit Logs (separate page: filters, pagination, activity charts, CSV export)
+    const rmLabelEl = document.getElementById('rm-label');
+    const rmKeyEl = document.getElementById('rm-key');
+    rmLabelEl?.addEventListener('input', () => {
+        rmKeyEl.value = rmLabelEl.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    });
+
+    const togglePermsBtn = document.getElementById('btn-toggle-perms');
+
+    document.getElementById('btn-create-role')?.addEventListener('click', () => {
+        document.getElementById('role-form')?.reset();
+        document.getElementById('rm-error')?.classList.add('d-none');
+        if (togglePermsBtn) togglePermsBtn.textContent = 'Select All';
+        renderCustomRolesList();
+        getModal('roleModal')?.show();
+    });
+
+    togglePermsBtn?.addEventListener('click', () => {
+        const boxes = [...document.querySelectorAll('.rm-perm')];
+        const allChecked = boxes.every(cb => cb.checked);
+        boxes.forEach(cb => { cb.checked = !allChecked; });
+        togglePermsBtn.textContent = allChecked ? 'Select All' : 'Clear All';
+    });
+
+    document.getElementById('role-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById('rm-error');
+        errEl.classList.add('d-none');
+        const permissions = {};
+        document.querySelectorAll('.rm-perm').forEach(cb => {
+            permissions[cb.value] = cb.checked;
+        });
+        const payload = {
+            label: rmLabelEl.value.trim(),
+            key: rmKeyEl.value.trim().toUpperCase(),
+            permissions
+        };
+        try {
+            await apiSend('/api/rbac/roles/', payload);
+            getModal('roleModal')?.hide();
+            showRbacFeedback(`Role '${payload.label}' (${payload.key}) created.`);
+            await renderRbacTable();
+        } catch (err) {
+            errEl.textContent = err.message;
+            errEl.classList.remove('d-none');
+        }
+    });
+
+    // 6. Audit Logs (filters, pagination, activity charts, CSV export)
     let auditPage = 1;
     const auditFilterIds = ['audit-user', 'audit-action', 'audit-module', 'audit-status', 'audit-from', 'audit-to'];
 
@@ -1943,7 +2063,7 @@ const palettes = {
         setHtml('audit-stat-failed', formatCount(sm.failed_logins));
         setHtml('audit-stat-admin', formatCount(sm.admin_changes));
 
-tbody.innerHTML = logs.length ? logs.map(l => `
+        tbody.innerHTML = logs.length ? logs.map(l => `
             <tr class="${l.status !== 'SUCCESS' ? 'row-alert' : ''}">
                 <td class="text-nowrap"><code>${l.timestamp}</code></td>
                 <td class="fw-semibold">${escapeHtml(l.username)}</td>
@@ -2014,31 +2134,25 @@ tbody.innerHTML = logs.length ? logs.map(l => `
         if (setCurrencyEl) {
             setCurrencyEl.value = presetRates[cfg.currency_code] ? cfg.currency_code : 'CUSTOM';
         }
-        const metaEl = document.getElementById('currency-updated-meta');
-        if (metaEl && cfg.updated_by) {
-            metaEl.textContent = `Last updated by ${cfg.updated_by} at ${cfg.updated_at}`;
+        if (cfg.updated_by) {
+            setText('currency-updated-meta', `Last updated by ${cfg.updated_by} at ${cfg.updated_at}`);
         }
     }
 
     function renderLiveProfile() {
-        const session = JSON.parse(localStorage.getItem('aw_session') || '{}');
+        const session = getSession();
         const rules = window.CURRENT_RBAC || {};
         const username = session.user || 'admin';
         const roleDisplay = session.role_display || rules.label || 'System Administrator';
         const perms = session.permissions || {};
 
-        const initialsEl = document.getElementById('prof-initials');
-        if (initialsEl) initialsEl.textContent = username.slice(0, 2).toUpperCase();
-        const nameEl = document.getElementById('prof-name');
-        if (nameEl) nameEl.textContent = username;
-        const roleEl = document.getElementById('prof-role');
-        if (roleEl) roleEl.textContent = `${roleDisplay} · AdventureWorks2019 SQL Server`;
-        const handleEl = document.getElementById('prof-username');
-        if (handleEl) handleEl.textContent = username;
-        const scopeEl = document.getElementById('prof-scope');
-        if (scopeEl) scopeEl.textContent = perms.assigned_category_id
+        setText('prof-initials', username.slice(0, 2).toUpperCase());
+        setText('prof-name', username);
+        setText('prof-role', `${roleDisplay} · AdventureWorks2019 SQL Server`);
+        setText('prof-username', username);
+        setText('prof-scope', perms.assigned_category_id
             ? `Restricted to Category ID #${perms.assigned_category_id}`
-            : `${roleDisplay} Access Scope`;
+            : `${roleDisplay} Access Scope`);
 
         const permMap = {
             'perm-sales': perms.can_view_sales,
@@ -2057,18 +2171,18 @@ tbody.innerHTML = logs.length ? logs.map(l => `
         });
     }
 
-    if (custSearch) custSearch.addEventListener('input', filterVipTable);
-    if (custSegFilter) custSegFilter.addEventListener('change', loadPageData);
+    custSearch?.addEventListener('input', filterVipTable);
+    custSegFilter?.addEventListener('change', loadPageData);
     document.getElementById('cust-limit')?.addEventListener('change', loadPageData);
 
     await initFilters();
     [yearFilter, categoryFilter].forEach(el => {
-        if (el) el.addEventListener('change', loadPageData);
+        el?.addEventListener('change', loadPageData);
     });
     await loadPageData();
 });
 
-// Global Helpers (Theme & Modals)
+// Global Helpers (Theme)
 function applyTheme(theme) {
     const isDark = theme === 'dark';
     document.documentElement.classList.toggle('dark-mode', isDark);
@@ -2079,29 +2193,4 @@ function applyTheme(theme) {
             window.parent.document.body.classList.toggle('dark-mode', isDark);
         }
     } catch (err) {}
-}
-
-function showCategoryDetail(name, sales, share, units) {
-    document.getElementById('modalTitle').textContent = `${name} — Category Performance`;
-    document.getElementById('modalBody').innerHTML = `
-        <p><strong>Total Category Revenue:</strong> ${sales} (${share} of filtered sales)</p>
-        <p class="mb-0"><strong>Total Units Sold:</strong> ${units} units</p>
-    `;
-}
-
-function showCustomerDetail(name, segment, accountNum, spend, orders, lastDate, loyalty, valueTier, avgOrder) {
-    document.getElementById('modalTitle').textContent = `${name} (${accountNum})`;
-    document.getElementById('modalBody').innerHTML = `
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <span class="badge bg-primary">${segment}</span>
-            ${valueTier ? `<span class="cust-label label-${valueTier.toLowerCase()}">${valueTier}</span>` : ''}
-            ${loyalty ? `<span class="cust-label label-${loyalty.toLowerCase().replace(/[^a-z]/g, '')}">${loyalty}</span>` : ''}
-        </div>
-        <p><strong>Lifetime Spend:</strong> ${spend} | <strong>Avg Order:</strong> ${avgOrder || '—'}</p>
-        <p><strong>Order Frequency:</strong> ${orders} orders | <strong>Last Order Date:</strong> ${lastDate}</p>
-        <div class="alert alert-info mb-0 small">
-            <strong>Label rules:</strong> Value tier = rank by lifetime spend in this list (Top 3 Platinum, 4–8 Gold, rest Silver).
-            Loyalty = order count (1 One-Time, 2–4 Repeat, 5–9 Loyal, 10+ VIP).
-        </div>
-    `;
 }
