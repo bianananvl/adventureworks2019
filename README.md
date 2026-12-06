@@ -3,6 +3,7 @@
 A full-stack Business Intelligence (BI), analytics, and governance web portal built with **Django**, **Microsoft SQL Server (AdventureWorks2019)**, **Bootstrap 5**, and **Chart.js**. It transforms business information collected, stored, and shared inside an ERP (Enterprise Resource Planning) system such as: raw sales, product, and customer records-into interactive executive dashboards, predictive demand forecasts, and role-governed reports—complete with Role-Based Access Control (RBAC), Audit Logging, Global Currency Conversion, and color-blind-safe visualization palettes (Protanopia, Deuteranopia, and Tritanopia).
 
 
+
 ## Features
 
 ### Analytics Modules
@@ -20,6 +21,7 @@ A full-stack Business Intelligence (BI), analytics, and governance web portal bu
 ### Account & Workspace Customization
 * **Dashboard & Admin Settings:** Global currency presets and live USD exchange rate multipliers, default chart styles, color-blind-safe visualization palettes (Protanopia, Deuteranopia, Tritanopia), light/dark theme switching, and full-width layout toggles.
 * **My Profile:** Live Django session overview displaying the user's active role scope and real-time RBAC capability badges.
+
 
 
 ## Tech Stack
