@@ -35,7 +35,7 @@ adventureworks2019/
     │   ├── css/          # Unified stylesheet (style.css)
     │   └── js/           # Frontend controller (dashboard.js) & early RBAC guard (rbac.js)
     └── templates/        # HTML dashboard views (executive, sales, customers, forecasting, etc.)
-    
+``` 
 ---
 
 ## Platform Setup Overview
