@@ -3,17 +3,24 @@
 A full-stack Business Intelligence (BI), analytics, and governance web portal built with **Django**, **Microsoft SQL Server (AdventureWorks2019)**, **Bootstrap 5**, and **Chart.js**. It transforms business information collected, stored, and shared inside an ERP (Enterprise Resource Planning) system such as: raw sales, product, and customer records-into interactive executive dashboards, predictive demand forecasts, and role-governed reports—complete with Role-Based Access Control (RBAC), Audit Logging, Global Currency Conversion, and color-blind-safe visualization palettes (Protanopia, Deuteranopia, and Tritanopia).
 
 
-
 ## Features
 
-* **Executive Central:** High-level revenue KPIs, country revenue breakdowns, multi-year sales trends, and bulk CSV/PDF report exports.
-* **Sales Performance:** Monthly and annual sales comparisons and category performance charts.
-* **Customer Profile:** Active customer segmentation (repeat vs. one-time buyers), territory breakdowns, and a searchable customer directory with PII protection.
-* **Revenue & Loss Analysis:** Product-level comparison of gross revenue against discount losses and promotional leakage.
-* **Products & Cost Analysis:** Standard manufacturing cost, list price, and unit margin analysis across products and subcategories.
-* **Forecasting & Trends (Additional Feature):** Interactive horizon projections (`3`, `6`, or `12` months), 3-period moving averages, retention risk tracking, inventory restock recommendations, and a live **What-If Growth Scenario Simulator**.
-* **Role-Based Access Control (RBAC) & Custom Roles:** Granular page, export, and report-configuration permissions across 7 built-in roles (Administrator, Manager, Supervisor, Sales/Customer/Financial/Cost Analysts) plus dynamic custom role creation.
-* **Audit Logs & Governance:** Searchable, date-filterable trail of user logins, configuration changes, and report exports, alongside saved report configurations and multi-currency display settings.
+### Analytics Modules
+* **Executive Central:** High-level KPI cards (Net Sales, Ordering Customers, Gross Margin %, Average Order Value), monthly and year-over-year performance trends, automated Key Insights, Saved Analytical Report Snapshots, and bulk CSV/PDF/PNG exports.
+* **Sales Analysis:** Multi-period sales comparisons (quarterly, monthly, and YoY), product category revenue breakdowns, and Top 10 / Bottom 10 product performance rankings.
+* **Customer Profile:** B2B Reseller Store vs. B2C Individual consumer segmentation, purchase frequency tiers (One-Time, Repeat, Loyal, VIP), and a searchable high-value customer directory with PII-masked account numbers.
+* **Revenue & Loss Analysis:** Gross pre-discount revenue vs. discount erosion tracking, category profitability by year, and negative-margin product detection (`Net Revenue < StandardCost`).
+* **Cost Analysis:** Direct `StandardCost` COGS, outbound freight, sales tax, and vendor procurement spend tracking alongside category cost-to-revenue ratios and top cumulative cost SKUs.
+* **Forecasting & Trends:** Interactive 3-, 6-, and 12-month horizon projections using historical trends and 3-period moving averages, a live **What-If Demand & Growth Simulator**, customer retention/churn-risk segmentation, and SKU safety stock restock buffers.
+
+### Administration & Governance
+* **User Management & RBAC:** Granular page, export, note, and configuration permissions across built-in roles (System Administrator, Executive Management, Department Operations Supervisor, Sales/Customer/Financial/Cost Analysts) plus dynamic custom role creation and a live Role Permission Matrix.
+* **Audit Logs:** Searchable, date- and module-filterable activity trail tracking sign-ins, user/role updates, setting changes, saved report presets, and file exports, complete with daily activity charts and CSV export.
+
+### Account & Workspace Customization
+* **Dashboard & Admin Settings:** Global currency presets and live USD exchange rate multipliers, default chart styles, color-blind-safe visualization palettes (Protanopia, Deuteranopia, Tritanopia), light/dark theme switching, and full-width layout toggles.
+* **My Profile:** Live Django session overview displaying the user's active role scope and real-time RBAC capability badges.
+
 
 ## Tech Stack
 
