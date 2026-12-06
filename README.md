@@ -1,7 +1,41 @@
 # JBABEWorks — AdventureWorks2019 BI Portal
 
-A full-stack Business Intelligence (BI) web portal built with **Django**, **Microsoft SQL Server (AdventureWorks2019)**, **Bootstrap 5**, and **Chart.js**. Includes Role-Based Access Control (RBAC), Audit Logging, Global Currency Conversion, and Color-Blind-Safe visualization palettes (Protanopia, Deuteranopia, and Tritanopia).
+A full-stack Business Intelligence (BI), analytics, and governance web portal built with **Django**, **Microsoft SQL Server (AdventureWorks2019)**, **Bootstrap 5**, and **Chart.js**. It transforms business information collected, stored, and shared inside an ERP (Enterprise Resource Planning) system such as: raw sales, product, and customer records-into interactive executive dashboards, predictive demand forecasts, and role-governed reports—complete with Role-Based Access Control (RBAC), Audit Logging, Global Currency Conversion, and color-blind-safe visualization palettes (Protanopia, Deuteranopia, and Tritanopia).
 
+
+
+## Features
+
+* **Executive Central:** High-level revenue KPIs, country revenue breakdowns, multi-year sales trends, and bulk CSV/PDF report exports.
+* **Sales Performance:** Monthly and annual sales comparisons and category performance charts.
+* **Customer Profile:** Active customer segmentation (repeat vs. one-time buyers), territory breakdowns, and a searchable customer directory with PII protection.
+* **Revenue & Loss Analysis:** Product-level comparison of gross revenue against discount losses and promotional leakage.
+* **Products & Cost Analysis:** Standard manufacturing cost, list price, and unit margin analysis across products and subcategories.
+* **Forecasting & Trends (Additional Feature):** Interactive horizon projections (`3`, `6`, or `12` months), 3-period moving averages, retention risk tracking, inventory restock recommendations, and a live **What-If Growth Scenario Simulator**.
+* **Role-Based Access Control (RBAC) & Custom Roles:** Granular page, export, and report-configuration permissions across 7 built-in roles (Administrator, Manager, Supervisor, Sales/Customer/Financial/Cost Analysts) plus dynamic custom role creation.
+* **Audit Logs & Governance:** Searchable, date-filterable trail of user logins, configuration changes, and report exports, alongside saved report configurations and multi-currency display settings.
+
+## Tech Stack
+
+* **Backend:** Python, Django, Django REST / JSON APIs
+* **Databases:** Microsoft SQL Server (`AdventureWorks2019`) + SQLite (`app_governance.sqlite3` for RBAC, custom roles, saved configs, and audit logs)
+* **Frontend:** HTML5, Custom CSS Design System, Vanilla JavaScript (`dashboard.js`, `rbac.js`), Chart.js v4
+
+## Project Structure
+
+```text
+adventureworks2019/
+├── backend/
+│   ├── analytics/        # Models, SQL services, RBAC permissions, API views & migrations
+│   ├── config/           # Django project settings and URL routing
+│   ├── manage.py
+│   └── requirements.txt
+└── frontend/
+    ├── assets/
+    │   ├── css/          # Unified stylesheet (style.css)
+    │   └── js/           # Frontend controller (dashboard.js) & early RBAC guard (rbac.js)
+    └── templates/        # HTML dashboard views (executive, sales, customers, forecasting, etc.)
+    
 ---
 
 ## Platform Setup Overview
