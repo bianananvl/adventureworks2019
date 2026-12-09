@@ -33,17 +33,50 @@ A full-stack Business Intelligence (BI), analytics, and governance web portal bu
 ## Project Structure
 
 ```text
+    Directory structure:
 adventureworks2019/
-├── backend/
-│   ├── analytics/        # Models, SQL services, RBAC permissions, API views & migrations
-│   ├── config/           # Django project settings and URL routing
-│   ├── manage.py
-│   └── requirements.txt
-└── frontend/
-    ├── assets/
-    │   ├── css/          # Unified stylesheet (style.css)
-    │   └── js/           # Frontend controller (dashboard.js) & early RBAC guard (rbac.js)
-    └── templates/        # HTML dashboard views (executive, sales, customers, forecasting, etc.)
+    ├── README.md
+    ├── backend/
+    │   ├── manage.py
+    │   ├── requirements.txt
+    │   ├── analytics/                # Models, SQL services, RBAC permissions, API views & migrations
+    │   │   ├── __init__.py
+    │   │   ├── admin.py
+    │   │   ├── apps.py
+    │   │   ├── models.py
+    │   │   ├── permissions.py
+    │   │   ├── urls.py
+    │   │   ├── views.py
+    │   │   └── migrations/
+    │   │       ├── 0001_initial.py
+    │   │       ├── 0002_auditlog_systemsettings.py
+    │   │       ├── 0003_auditlog_ip_status_settings_seed_flag.py
+    │   │       ├── 0004_customrole.py
+    │   │       └── __init__.py
+    │   └── config/                  # Django project settings and URL routing
+    │       ├── __init__.py
+    │       ├── settings.py
+    │       ├── urls.py
+    │       └── wsgi.py
+    └── frontend/
+        ├── assets/
+        │   ├── css/                 # Unified stylesheet (style.css)
+        │   │   └── style.css
+        │   └── js/                  # Frontend controller (dashboard.js) & early RBAC guard (rbac.js)
+        │       └── rbac.js
+        └── templates/               # HTML dashboard views (executive, sales, customers, forecasting, etc.)
+            ├── audit_logs.html
+            ├── cost_analysis.html
+            ├── customer_profile.html
+            ├── executive_central.html
+            ├── forecasting.html
+            ├── index.html
+            ├── profile.html
+            ├── rbac.html
+            ├── revenue_loss.html
+            ├── sales_analysis.html
+            └── settings.html
+
 ``` 
 ---
 
@@ -235,3 +268,6 @@ To avoid merge conflicts with the local SQLite governance database (`app_governa
 | **CUSTOMER ANALYST** | `customer_analyst` | `customer123` |
 | **FINANCIAL ANALYST** | `financial_analyst` | `financial123` |
 | **COST ANALYST** | `cost_analyst` | `cost123` |
+
+
+[![Architecture diagram of bianananvl/adventureworks2019](https://gitdiagram.com/bianananvl/adventureworks2019/diagram.png)](https://gitdiagram.com/bianananvl/adventureworks2019?utm_source=readme&utm_medium=picture)
